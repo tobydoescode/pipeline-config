@@ -23,7 +23,7 @@ jobs:
   release:
     permissions:
       contents: write
-    uses: tobydoescode/pipeline-config/.github/workflows/semantic-release.yml@v0.1.0
+    uses: tobydoescode/pipeline-config/.github/workflows/semantic-release.yml@v0.2.0
 ```
 
 A shared workflow cannot have more permissions than the job that calls it. Each one starts
@@ -40,7 +40,8 @@ Runs [semantic-release](https://semantic-release.gitbook.io/) with Conventional 
 
 Call it on the release branch, after the repository's own tests. A repository whose version
 lives in a file, such as a Home Assistant integration's `manifest.json`, adds
-`with: version-files: path/to/manifest.json` to the `release` job.
+`with: version-files: path/to/manifest.json` to the `release` job. That input needs `v0.2.0`
+or later.
 
 ```yaml
 name: release
@@ -62,7 +63,7 @@ jobs:
     needs: test
     permissions:
       contents: write
-    uses: tobydoescode/pipeline-config/.github/workflows/semantic-release.yml@v0.1.0
+    uses: tobydoescode/pipeline-config/.github/workflows/semantic-release.yml@v0.2.0
 ```
 
 - **Permissions:** the calling job must grant `contents: write`, to create the tag and the
@@ -115,7 +116,7 @@ jobs:
   ci:
     permissions:
       contents: write
-    uses: tobydoescode/pipeline-config/.github/workflows/hass-integration-ci.yml@v0.1.0
+    uses: tobydoescode/pipeline-config/.github/workflows/hass-integration-ci.yml@v0.2.0
     with:
       domain: my_integration
 ```
@@ -146,7 +147,7 @@ permissions:
 
 jobs:
   validate:
-    uses: tobydoescode/pipeline-config/.github/workflows/hass-integration-validate.yml@v0.1.0
+    uses: tobydoescode/pipeline-config/.github/workflows/hass-integration-validate.yml@v0.2.0
 ```
 
 - **Permissions:** read-only, so the calling job needs to grant nothing.
