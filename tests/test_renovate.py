@@ -1,6 +1,7 @@
 """Tests that renovate.json still finds the versions the workflows pin."""
 
 import json
+import re
 
 from conftest import REPO_ROOT, WORKFLOWS_DIR, python_regex, shared
 
@@ -31,12 +32,16 @@ def test_semantic_release_packages_are_tracked():
     assert all(version.isdigit() for version in found.values())
 
 
-def test_annotated_tool_versions_are_tracked():
-    text = (WORKFLOWS_DIR / "test.yml").read_text()
+def test_tool_versions_ci_downloads_are_marked_for_renovate():
+    # The shared default preset reads a version from the line below a '# renovate:' comment.
+    # The rule lives in tobydoescode/renovate-config; a copy here would find each one twice.
+    lines = (WORKFLOWS_DIR / "test.yml").read_text().splitlines()
+    versions = [i for i, line in enumerate(lines) if re.match(r"\s*\w+_VERSION:", line)]
 
-    found = captures(manager("Versions in workflow env blocks"), text)
-
-    assert set(found) == {"rhysd/actionlint"}
+    assert versions
+    for i in versions:
+        assert re.search(r"#\s*renovate:\s*datasource=\S+\s+depName=\S+", lines[i - 1]), lines[i].strip()
+    assert [m["description"][:12] for m in CONFIG["customManagers"]] == ["npm packages"]
 
 
 def test_updates_to_shared_workflows_cut_one_release_a_month():
