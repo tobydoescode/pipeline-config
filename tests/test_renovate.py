@@ -22,7 +22,12 @@ def test_semantic_release_packages_are_tracked():
 
     found = captures(manager("npm packages"), text)
 
-    assert set(found) == {"semantic-release", "conventional-changelog-conventionalcommits"}
+    assert set(found) == {
+        "semantic-release",
+        "conventional-changelog-conventionalcommits",
+        "@semantic-release/exec",
+        "@semantic-release/git",
+    }
     assert all(version.isdigit() for version in found.values())
 
 

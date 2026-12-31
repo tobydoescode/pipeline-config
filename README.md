@@ -38,7 +38,9 @@ Runs [semantic-release](https://semantic-release.gitbook.io/) with Conventional 
 `fix:` and `perf:` give a patch release, `feat:` a minor one, and a `!` after the type or a
 `BREAKING CHANGE:` footer a major one. Other types give no release.
 
-Call it on the release branch, after the repository's own tests:
+Call it on the release branch, after the repository's own tests. A repository whose version
+lives in a file, such as a Home Assistant integration's `manifest.json`, adds
+`with: version-files: path/to/manifest.json` to the `release` job.
 
 ```yaml
 name: release
@@ -64,12 +66,23 @@ jobs:
 ```
 
 - **Permissions:** the calling job must grant `contents: write`, to create the tag and the
-  GitHub release.
-- **Inputs:** none.
+  GitHub release, and to push the version commit when `version-files` is set.
+- **Inputs:**
+
+| Input | Required | Meaning |
+| --- | --- | --- |
+| `version-files` | no | Space-separated JSON files to write the new version into. Empty writes nothing. |
+
 - **Config:** a repository with its own semantic-release config (`.releaserc*`,
   `release.config.*` or a `release` key in `package.json`) keeps it. Any other gets the shared
   one: releases from `main`, tags of the form `v1.2.3`, a GitHub release, and no comments or
   labels on issues and pull requests.
+- **Version files:** for each file in `version-files`, the value of its `"version"` line is
+  replaced with the new version, without the `v`, and nothing else in the file changes. A
+  file must have exactly one such line. The files are committed to the release branch as
+  `chore(release): 1.2.3 [skip ci]` and the tag is made on that commit, so the tag contains
+  the version it names. This only works with the shared config: setting `version-files` in
+  a repository that has its own semantic-release config is an error.
 - **First release:** semantic-release starts at `v1.0.0` when the repository has no tag. To
   start at `v0.1.0`, tag the first commit `v0.0.0` and push the tag before the first run.
 

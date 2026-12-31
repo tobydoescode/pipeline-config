@@ -1,5 +1,6 @@
 ---
-# Reusable: tags a release from the commit messages since the last tag.
+# Reusable: tags a release from the commit messages since the last tag, and can write
+# the new version into files first.
 #
 # The calling job must grant `contents: write`, and should only run on the release
 # branch after the repository's own tests. See the README.
@@ -7,6 +8,15 @@ name: semantic-release
 
 on:
   workflow_call:
+    inputs:
+      version-files:
+        description: >-
+          Space-separated JSON files whose "version" value is set to the new version. They
+          are committed to the release branch before the tag is made, so the tag contains
+          them. Empty writes nothing.
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -16,8 +26,10 @@ jobs:
     name: Release
     runs-on: ubuntu-latest
     permissions:
-      # Creates the tag and the GitHub release.
+      # Creates the tag and the GitHub release, and pushes the version commit.
       contents: write
+    env:
+      VERSION_FILES: ${{ inputs.version-files }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,38 +42,95 @@ jobs:
 
       # A repository with its own semantic-release config keeps it. Any other gets the
       # shared one: v-prefixed tags, Conventional Commits, a GitHub release, and no
-      # comments or labels on issues and pull requests.
+      # comments or labels on issues and pull requests. With version-files, the shared
+      # config also stamps the version into those files and commits them, before the tag.
       - name: Use the shared release config unless the repository has its own
         run: |
+          own=""
           if compgen -G '.releaserc*' >/dev/null || compgen -G 'release.config.*' >/dev/null; then
-            echo "Using the repository's own semantic-release config."
-            exit 0
+            own="its own semantic-release config"
+          elif [ -f package.json ] && jq -e 'has("release")' package.json >/dev/null; then
+            own="the release key in its package.json"
           fi
-          if [ -f package.json ] && jq -e 'has("release")' package.json >/dev/null; then
-            echo "Using the release key in the repository's package.json."
+          if [ -n "$own" ]; then
+            if [ -n "$VERSION_FILES" ]; then
+              echo "::error::version-files is set, but the repository has $own, which would ignore it."
+              exit 1
+            fi
+            echo "Using $own."
             exit 0
           fi
           echo "Using the shared semantic-release config."
-          cat > .releaserc.json <<'JSON'
-          {
-            "branches": ["main"],
-            "tagFormat": "v${version}",
-            "plugins": [
-              ["@semantic-release/commit-analyzer", { "preset": "conventionalcommits" }],
-              ["@semantic-release/release-notes-generator", { "preset": "conventionalcommits" }],
-              [
-                "@semantic-release/github",
-                {
-                  "successComment": false,
-                  "failComment": false,
-                  "releasedLabels": false
-                }
-              ]
-            ]
-          }
-          JSON
+          jq -n --arg files "$VERSION_FILES" '
+            ($files | split(" ") | map(select(length > 0))) as $versionFiles
+            | {
+                branches: ["main"],
+                tagFormat: "v${version}",
+                plugins: (
+                  [
+                    ["@semantic-release/commit-analyzer", {preset: "conventionalcommits"}],
+                    ["@semantic-release/release-notes-generator", {preset: "conventionalcommits"}]
+                  ]
+                  + (if ($versionFiles | length) > 0 then [
+                      ["@semantic-release/exec", {
+                        prepareCmd: "bash \"$RUNNER_TEMP/stamp-version.sh\" ${nextRelease.version}"
+                      }],
+                      ["@semantic-release/git", {
+                        assets: $versionFiles,
+                        message: "chore(release): ${nextRelease.version} [skip ci]"
+                      }]
+                    ] else [] end)
+                  + [
+                    ["@semantic-release/github", {
+                      successComment: false,
+                      failComment: false,
+                      releasedLabels: false
+                    }]
+                  ]
+                )
+              }' > .releaserc.json
+
+      # Called by semantic-release with the new version, once it has decided there is one.
+      # It replaces the value of the "version" line and nothing else, so the file keeps
+      # its formatting.
+      - name: Write the script that stamps the version
+        run: |
+          cat > "$RUNNER_TEMP/stamp-version.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          version="$1"
+          pattern='"version"[[:space:]]*:[[:space:]]*"[^"]*"'
+          set -f
+          for file in $VERSION_FILES; do
+            if [ ! -f "$file" ]; then
+              echo "stamp-version: $file does not exist" >&2
+              exit 1
+            fi
+            count=$(grep -oE "$pattern" "$file" | wc -l | tr -d ' ')
+            if [ "$count" != 1 ]; then
+              echo "stamp-version: expected exactly one \"version\" in $file, found $count" >&2
+              exit 1
+            fi
+            stamped=$(mktemp)
+            sed -E "s/(\"version\"[[:space:]]*:[[:space:]]*\")[^\"]*(\")/\\1${version}\\2/" "$file" > "$stamped"
+            cat "$stamped" > "$file"
+            rm -f "$stamped"
+            echo "stamp-version: $file -> $version"
+          done
+          SH
 
       - name: Release
-        run: npx --yes -p semantic-release@26 -p conventional-changelog-conventionalcommits@10 semantic-release
+        run: >-
+          npx --yes
+          -p semantic-release@26
+          -p conventional-changelog-conventionalcommits@10
+          -p @semantic-release/exec@8
+          -p @semantic-release/git@12
+          semantic-release
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # The author of the version commit.
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
