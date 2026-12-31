@@ -1,0 +1,67 @@
+---
+# Reusable: tags a release from the commit messages since the last tag.
+#
+# The calling job must grant `contents: write`, and should only run on the release
+# branch after the repository's own tests. See the README.
+name: semantic-release
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    permissions:
+      # Creates the tag and the GitHub release.
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # semantic-release reads the whole history and every tag.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      # A repository with its own semantic-release config keeps it. Any other gets the
+      # shared one: v-prefixed tags, Conventional Commits, a GitHub release, and no
+      # comments or labels on issues and pull requests.
+      - name: Use the shared release config unless the repository has its own
+        run: |
+          if compgen -G '.releaserc*' >/dev/null || compgen -G 'release.config.*' >/dev/null; then
+            echo "Using the repository's own semantic-release config."
+            exit 0
+          fi
+          if [ -f package.json ] && jq -e 'has("release")' package.json >/dev/null; then
+            echo "Using the release key in the repository's package.json."
+            exit 0
+          fi
+          echo "Using the shared semantic-release config."
+          cat > .releaserc.json <<'JSON'
+          {
+            "branches": ["main"],
+            "tagFormat": "v${version}",
+            "plugins": [
+              ["@semantic-release/commit-analyzer", { "preset": "conventionalcommits" }],
+              ["@semantic-release/release-notes-generator", { "preset": "conventionalcommits" }],
+              [
+                "@semantic-release/github",
+                {
+                  "successComment": false,
+                  "failComment": false,
+                  "releasedLabels": false
+                }
+              ]
+            ]
+          }
+          JSON
+
+      - name: Release
+        run: npx --yes -p semantic-release@26 -p conventional-changelog-conventionalcommits@10 semantic-release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

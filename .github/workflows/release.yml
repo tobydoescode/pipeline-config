@@ -1,0 +1,23 @@
+---
+# This repository's own release pipeline. It calls the shared semantic-release
+# workflow from this checkout, so every push to main also exercises that workflow.
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  release:
+    needs: test
+    permissions:
+      contents: write
+    uses: ./.github/workflows/semantic-release.yml

@@ -1,0 +1,33 @@
+---
+# Reusable: validate a Home Assistant custom integration with HACS and hassfest.
+name: hass-integration-validate
+
+on:
+  workflow_call:
+    inputs:
+      hacs-ignore:
+        description: Space-separated HACS checks to skip, for example "brands". Empty runs every check.
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Both actions publish no version tags: these branches are the refs their own
+      # documentation tells you to use.
+      - name: HACS validation
+        uses: hacs/action@main
+        with:
+          category: integration
+          ignore: ${{ inputs.hacs-ignore }}
+
+      - name: Hassfest validation
+        uses: home-assistant/actions/hassfest@master

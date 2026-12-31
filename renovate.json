@@ -1,0 +1,51 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>tobydoescode/renovate-config//presets/default#v0.2.0",
+    "github>tobydoescode/renovate-config//presets/python#v0.2.0",
+    ":semanticCommits"
+  ],
+  "pre-commit": {
+    "enabled": true
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["on monday"]
+  },
+  "pep621": {
+    "rangeStrategy": "update-lockfile"
+  },
+  "customManagers": [
+    {
+      "description": "npm packages the semantic-release workflow runs through 'npx -p name@version'.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.ya?ml$/"],
+      "matchStrings": [
+        "\\s-p\\s+(?<depName>(?:@[^/\\s]+/)?[^@\\s]+)@(?<currentValue>[^\\s]+)"
+      ],
+      "datasourceTemplate": "npm"
+    },
+    {
+      "description": "Versions in workflow env blocks annotated with a '# renovate: datasource=... depName=...' comment on the line above (tools CI downloads).",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.ya?ml$/"],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)(?:\\s+extractVersion=(?<extractVersion>\\S+))?\\s*\\n\\s*[A-Za-z_][A-Za-z0-9_]*:\\s*[\"']?(?<currentValue>[^\"'\\s]+)[\"']?"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "A version pinned inside a shared workflow changes what every calling repository runs, and those repositories pin a release of this one. The bump must therefore cut a release (fix(deps) gives a patch release, chore(deps) would give none), so it is never automerged: a person reviews it first. All such pins share one PR, raised on the first day of the month, so they cut one release a month between them.",
+      "matchFileNames": [
+        ".github/workflows/hass-integration-ci.yml",
+        ".github/workflows/hass-integration-validate.yml",
+        ".github/workflows/semantic-release.yml"
+      ],
+      "groupName": "shared workflow pins",
+      "schedule": ["on the first day of the month"],
+      "semanticCommitType": "fix",
+      "automerge": false
+    }
+  ]
+}
